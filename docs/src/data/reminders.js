@@ -12,12 +12,19 @@ export async function enable() {
   return ''
 }
 
+let lastDay
+const notified=new Set()
 export async function notify(profile,store,toast) {
   const day=today(), now=clock()
+  if(day!==lastDay) { notified.clear(); lastDay=day }
   for(const h of profile.habits) {
     if(!h.remind || !scheduled(h,day) || h.checks.includes(day)) continue
     const time=planAt(h,day).time
-    if(time>now || !await store.claim(day,h.id+'-'+time)) continue
+    const key=h.id+'-'+time
+    if(time>now || notified.has(key)) continue
+    notified.add(key)
+    try { if(!await store.claim(day,key)) continue }
+    catch(error) { notified.delete(key); throw error }
     const msg='Пора выполнить «'+h.name+'»'
     toast(msg)
     if(!profile.notifications || window.Notification?.permission!=='granted' || !await worker) continue

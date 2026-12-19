@@ -1,51 +1,30 @@
-import {today,shift,clock,monthEnd} from './core/dates.js'
+import {today,shift,monthEnd} from './core/dates.js'
 import {scheduled,reschedule} from './core/schedule.js'
-import {streak,reward} from './core/progress.js'
+import {personalRun,reward} from './core/progress.js'
 import {connect} from './data/store.js'
 import {parseBackup,download} from './data/backup.js'
 import {enable,notify} from './data/reminders.js'
-import {header,home} from './ui/home.js'
-import {stats} from './ui/stats.js'
+import {render,updateCheck,updateTimes} from './ui/render.js'
 import {editor,readForm,celebration,series,settings,sheet} from './ui/sheets.js'
 import {esc} from './ui/common.js'
 
 const $=s=>document.querySelector(s)
 const modal=$('dialog')
 let store,profile,day=today(),date=day,period='week',cursor=day,screen='home'
-let draft,timeout,busy=false,lastMinute=clock(),revisionAtOpen
-const observer=new IntersectionObserver(entries=>{
-  for(const {target,isIntersecting} of entries) if(isIntersecting) {
-    target.classList.add('visible')
-    observer.unobserve(target)
-  }
-},{threshold:0.03})
-
+let draft,timeout,revisionAtOpen,minuteTimer
+let writes=Promise.resolve()
 function paint(animate=false) {
-  observer.disconnect()
-  const main=$('main')
-  const old=main.querySelector('header')
-  const html=header(profile.habits,screen==='stats')
-  const content=screen==='stats'?stats(profile.habits,period,cursor):home(profile.habits,date)
-  // Keep the segmented control mounted so the selection glides between tabs.
-  if(!old) main.innerHTML=html+'<div id="view"></div>'
-  else {
-    const next=document.createElement('template')
-    next.innerHTML=html
-    old.querySelector('.tools').replaceWith(next.content.querySelector('.tools'))
-    old.querySelector('nav').classList.toggle('second',screen==='stats')
-    old.querySelectorAll('nav button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===Number(screen==='stats'))))
-  }
-  $('#view').innerHTML=content
-  if(animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    $('#view').animate([{opacity:.4,transform:'translateY(7px)',filter:'blur(5px)'},{opacity:1,transform:'none',filter:'none'}],{duration:320,easing:'ease-out'})
-  document.querySelectorAll('.reveal').forEach(el=>{
-    if(!animate && el.getBoundingClientRect().top<innerHeight) el.classList.add('visible')
-    else observer.observe(el)
-  })
+  render(profile.habits,screen,date,period,cursor,animate)
+}
+
+function newId() {
+  if(typeof crypto.randomUUID==='function') return crypto.randomUUID()
+  const bytes=crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('')
 }
 
 function toast(msg) {
-  const box=modal.open?$('#inside'):$('#outside')
+  const box=modal.hasAttribute('open')?$('#inside'):$('#outside')
   clearTimeout(timeout)
   document.querySelectorAll('output').forEach(el=>el.hidden=true)
   box.textContent=msg
@@ -67,7 +46,10 @@ function show(html) {
   $('#sheet').innerHTML=html
   $('#inside').hidden=true
   fields()
-  if(!modal.open) modal.showModal()
+  if(!modal.hasAttribute('open')) {
+    if(typeof modal.showModal==='function') modal.showModal()
+    else modal.setAttribute('open','')
+  }
   modal.scrollTop=0
   modal.querySelector('button').focus({preventScroll:true})
 }
@@ -76,43 +58,67 @@ const confirmSheet=(title,body,action,cta)=>show(sheet(title,`<p>${body}</p>
 
 async function refresh() {
   const latest=await store.load()
-  if(latest.revision!==profile.revision) {
+  if(latest.revision>profile.revision) {
     profile=latest
     paint()
   }
 }
-async function commit(changes,close=true) {
-  if(modal.open && revisionAtOpen!==profile.revision) throw Error('Данные изменились. Открой окно заново.')
-  profile=await store.save({...profile,...changes})
-  if(close) modal.close()
-  paint()
+function closeSheet() {
+  if(!modal.hasAttribute('open')) return
+  if(typeof modal.close==='function') modal.close()
+  else {
+    modal.removeAttribute('open')
+    modal.dispatchEvent(new Event('close'))
+  }
 }
+
+async function commit(changes,close=true,changed=null) {
+  const opening=$('#sheet').firstElementChild
+  const revision=profile.revision
+  if(opening && modal.hasAttribute('open') && revisionAtOpen!==revision) throw Error('Данные изменились. Открой окно заново.')
+  // A check can update immediately. If persistence fails restore the previous
+  // snapshot unless another tab has already published a newer version.
+  const previous=profile
+  const next={...previous,...changes}
+  const optimistic=changed && screen==='home'
+  let patched=false
+  try {
+    if(optimistic) {
+      profile=next
+      patched=updateCheck(next.habits,changed,date)
+    }
+    const saved=await store.save(next)
+    if(saved.revision<profile.revision) return
+    profile=saved
+  } catch(error) {
+    if(profile===next) { profile=previous; paint() }
+    throw error
+  }
+  if(close && opening && opening===$('#sheet').firstElementChild) closeSheet()
+  if(changed && revisionAtOpen===revision) revisionAtOpen=profile.revision
+  if(changes.habits && !patched) paint()
+}
+
 const replace=h=>commit({habits:profile.habits.map(item=>item.id===h.id?h:item)})
-async function toggle(h) {
-  if(!h || date>today() || !scheduled(h,date)) return
+async function toggle(h,selected) {
+  if(!h || selected>today() || !scheduled(h,selected)) return
   $('#outside').hidden=true
-  const undo=h.checks.includes(date)
-  const checks=undo?h.checks.filter(d=>d!==date):[...h.checks,date].sort()
-  const before=streak(h.checks,day,h),after=streak(checks,day,h)
+  const undo=h.checks.includes(selected)
+  const checks=undo?h.checks.filter(d=>d!==selected):[...h.checks,selected].sort()
+  const updated={...h,checks}
+  const before=personalRun(h,day),after=personalRun(updated,day)
   const restart=after.current===1 && h.checks.length>0
-  const award=!undo && date===day && !restart && reward(before,after)
-  const positions=new Map([...document.querySelectorAll('article')].map(el=>[el.dataset.id,el.getBoundingClientRect().top]))
-  await replace({...h,checks})
-  if(!undo && date===day && 'serviceWorker' in navigator) {
+  const award=!undo && selected===day && !restart && reward(before,after)
+  const habits=profile.habits.map(item=>item===h?updated:item)
+  await commit({habits},false,selected===date?updated:null)
+  if(!undo && selected===day && 'serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistration().then(async reg=>{
       if(reg?.getNotifications) for(const n of await reg.getNotifications({tag:'bunny-'+h.id})) n.close()
     }).catch(()=>{})
   }
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    document.querySelectorAll('article').forEach(el=>{
-      const delta=positions.get(el.dataset.id)-el.getBoundingClientRect().top
-      if(delta) el.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:410,easing:'cubic-bezier(.2,.8,.25,1)'})
-    })
-  }
-  const check=document.querySelector('[data-id="'+h.id+'"] .check')
-  check?.focus({preventScroll:true})
-  if(award) show(celebration(h,after,award))
-  else if(!undo) toast(date!==day?'Отметка сохранена':restart?'Рада, что ты вернулась ♡':'Готово! Ещё один шаг для себя ♡')
+  if(modal.hasAttribute('open') || selected!==date || screen!=='home') return
+  if(award) show(celebration(updated,after,award))
+  else if(!undo) toast(selected!==day?'Отметка сохранена':restart?'Рада, что ты вернулась ♡':'Готово! Ещё один шаг для себя ♡')
 }
 
 async function submit(form) {
@@ -120,10 +126,10 @@ async function submit(form) {
   const h=profile.habits.find(item=>item.id===form.dataset.id)
   if(h) await replace({...h,...props,plans:reschedule(h,plan,day)})
   else {
-    const habit={...props,id:crypto.randomUUID(),plans:[plan],archive:null,checks:[],pauses:[]}
+    const habit={...props,id:newId(),plans:[plan],archive:null,checks:[],pauses:[]}
+    if(!scheduled(habit,date)) date=day
     await commit({habits:[...profile.habits,habit]})
     navigator.storage?.persist?.().catch(()=>{})
-    if(!scheduled(habit,date)) { date=day; paint() }
   }
   toast(h?'Изменения сохранены':'Привычка добавлена')
 }
@@ -152,10 +158,9 @@ async function action(button) {
     }
     case 'new': case 'idea': return show(editor(null,index,date<day?day:date))
     case 'edit': return show(h.archive?settings(profile):editor(h))
-    case 'toggle': return toggle(h)
     case 'series': return show(series(profile.habits))
     case 'settings': return show(settings(profile))
-    case 'close': return modal.close()
+    case 'close': return closeSheet()
     case 'archive':
       draft=h
       return confirmSheet('Убрать в архив?',`«${esc(h.name)}» исчезнет из планов. История сохранится, вернуть привычку можно в настройках.`,'confirmArchive','В архив')
@@ -195,47 +200,83 @@ async function change(input) {
   if(file.size>10*1024*1024) throw Error('Файл больше 10 МБ')
   try { draft=parseBackup(await file.text()) }
   catch { throw Error('Проверь JSON. Нужна целая копия Bunny версии 1.') }
-  if(modal.open) confirmSheet('Восстановить копию?',`Привычек в файле — ${draft.length}. Они заменят текущие привычки и отметки (${profile.habits.length} привычек). Сначала сохрани текущие данные, если они тебе нужны.`,'confirmImport','Заменить данные')
+  if(modal.hasAttribute('open')) confirmSheet('Восстановить копию?',`Привычек в файле — ${draft.length}. Они заменят текущие привычки и отметки (${profile.habits.length} привычек). Сначала сохрани текущие данные, если они тебе нужны.`,'confirmImport','Заменить данные')
 }
 
-async function guarded(fn) {
-  if(busy) return
-  busy=true
-  try { await fn() }
-  catch(e) {
-    console.error(e)
-    toast(e instanceof DOMException?'Не удалось сохранить данные. Проверь доступ к памяти.':e.message)
-    await refresh()
-  } finally { busy=false }
+function reportError(error) {
+  console.error(error)
+  toast(error instanceof DOMException?'Не удалось сохранить данные. Проверь доступ к памяти.':error.message)
 }
-async function tick() {
-  if(busy) return
-  await refresh()
+
+// Only mutations wait for the previous transaction. Opening a form, navigating
+// and switching repeat options must stay responsive while IndexedDB is busy.
+function enqueue(task) {
+  writes=writes.then(task).catch(async error=>{
+    reportError(error)
+    await refresh()
+  }).catch(reportError)
+}
+
+const changesData=new Set(['confirmArchive','restore','export','confirmImport'])
+function handleClick(event) {
+  const button=event.target.closest('button[data-do]')
+  if(!button) {
+    if(event.target===modal) closeSheet()
+    return
+  }
+  const key=button.dataset.do
+  if(key==='toggle') {
+    const id=button.closest('[data-id]').dataset.id
+    const selected=date
+    enqueue(()=>toggle(profile.habits.find(h=>h.id===id),selected))
+  } else if(changesData.has(key)) enqueue(()=>action(button))
+  else action(button).catch(reportError)
+}
+
+function reminders() {
+  notify(profile,store,toast).catch(reportError)
+}
+
+function tick() {
+  clearTimeout(minuteTimer)
   const current=today()
-  if(day!==current || lastMinute!==clock()) {
+  if(day!==current) {
     if(date===day) date=current
     if(cursor===day) cursor=current
-    day=current; lastMinute=clock()
-    if(!modal.open) paint()
-  }
-  await notify(profile,store,toast)
+    day=current
+    paint()
+  } else if(date===day && screen==='home') updateTimes()
+  reminders()
+  minuteTimer=setTimeout(tick,60030-Date.now()%60000)
 }
+
 async function start() {
   store=await connect()
   profile=await store.load()
-  paint(true)
-  store.subscribe(refresh)
-  document.addEventListener('click',e=>{
-    const button=e.target.closest('button[data-do]')
-    if(button) guarded(()=>action(button))
-    else if(e.target===modal) modal.close()
+  document.addEventListener('click',handleClick)
+  document.addEventListener('submit',e=>{
+    e.preventDefault()
+    const form=e.target
+    const save=form.querySelector('[type=submit]')
+    if(save.disabled) return
+    save.disabled=true
+    enqueue(async()=>{
+      try { if(form.isConnected) await submit(form) }
+      finally { save.disabled=false }
+    })
   })
-  document.addEventListener('submit',e=>{ e.preventDefault(); guarded(()=>submit(e.target)) })
-  document.addEventListener('change',e=>guarded(()=>change(e.target)))
-  modal.addEventListener('close',()=>{ $('#sheet').replaceChildren(); paint(); tick() })
-  setInterval(tick,15000)
-  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) tick() })
-  await tick()
+  document.addEventListener('change',e=>change(e.target).catch(reportError))
+  modal.addEventListener('close',()=>{
+    if(modal.hasAttribute('open')) return
+    $('#sheet').replaceChildren()
+    reminders()
+  })
+  store.subscribe(()=>refresh().catch(reportError))
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden) refresh().then(tick).catch(reportError)
+  })
+  paint(true)
+  tick()
 }
 start().catch(e=>{
   console.error(e)

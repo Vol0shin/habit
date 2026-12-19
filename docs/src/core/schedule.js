@@ -1,6 +1,17 @@
 import {shift, distance, weekday, days, monthEnd, count, label} from './dates.js'
 
-export const planAt = (h,date) => h.plans.findLast(p=>p.from<=date)
+const lookup = new WeakMap()
+export function checked(h,date) {
+  let dates=lookup.get(h.checks)
+  if(!dates) { dates=new Set(h.checks); lookup.set(h.checks,dates) }
+  return dates.has(date)
+}
+
+export function planAt(h,date) {
+  for(let i=h.plans.length-1;i>=0;i--) {
+    if(h.plans[i].from<=date) return h.plans[i]
+  }
+}
 export function scheduled(h,date) {
   const p = planAt(h,date)
   if (!p || (h.archive && date>=h.archive)) return false
@@ -31,7 +42,7 @@ export function nextDate(h,after) {
 
 export function agenda(habits,date,now) {
   const time = h => planAt(h,date).time
-  const rank = h => h.checks.includes(date) ? 3 : time(h)<=now ? 0 : 1
+  const rank = h => checked(h,date) ? 3 : time(h)<=now ? 0 : 1
   return habits.filter(h=>scheduled(h,date)).sort((a,b)=>
     rank(a)-rank(b) || time(a).localeCompare(time(b)) || a.name.localeCompare(b.name,'ru'))
 }

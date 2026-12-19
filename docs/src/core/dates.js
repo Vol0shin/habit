@@ -7,8 +7,12 @@ export const distance = (a,b) => Math.round((Date.parse(b) - Date.parse(a)) / 86
 export const weekday = date => (new Date(date).getUTCDay()+6)%7
 export const week = date => Array.from({length:7}, (_,i) => shift(date, i-weekday(date)))
 export const monthEnd = date => new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7),0)).getUTCDate()
-export const label = (date,opts={day:'numeric',month:'long'}) =>
-  new Date(date).toLocaleDateString('ru-RU',{timeZone:'UTC',...opts})
+const formats=new Map()
+export function label(date,opts={day:'numeric',month:'long'}) {
+  const key=JSON.stringify(opts)
+  if(!formats.has(key)) formats.set(key,new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',...opts}))
+  return formats.get(key).format(new Date(date))
+}
 export const days = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']
 const ru = new Intl.PluralRules('ru')
 export function count(n, forms=['день','дня','дней']) {

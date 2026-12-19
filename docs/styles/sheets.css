@@ -1,9 +1,10 @@
 body:has(dialog[open]){overflow:hidden}
 dialog{background:var(--paper);color:var(--ink);border:0;border-radius:34px;width:min(510px,94%);max-width:100%;
  padding:0;max-height:92dvh;overscroll-behavior:contain;scrollbar-width:none;box-shadow:0 24px 100px #68234638}
-dialog::backdrop{background:#46203642;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-dialog[open]{animation:open .4s var(--spring)}
-@keyframes open{from{transform:translateY(35px) scale(.96);opacity:.2;filter:blur(7px)}}
+dialog[open]:not(:modal){position:fixed;inset:0;z-index:8;overflow:auto}
+dialog::backdrop{background:#4620364d}
+dialog[open]{animation:open .24s var(--spring)}
+@keyframes open{from{transform:translateY(15px);opacity:.5}}
 .sheet{min-height:100%;display:flex;flex-direction:column}
 .art{aspect-ratio:1.55;flex:none;background:url(../assets/rewards.webp) no-repeat;background-size:202% auto;position:relative}
 .scene0{background-position:0 1%}.scene1{background-position:100% 1%}.scene2{background-position:0 99%}.scene3{background-position:100% 99%}
@@ -18,7 +19,7 @@ aside a{color:inherit}
 .content .primary,.secondary,.subtle{width:100%;min-height:54px;font-size:16px}
 .content .subtle{color:#995674}
 .content>.subtle{margin-top:12px}
-form,.stack{display:flex;flex-direction:column;gap:30px}
+form,.stack{display:flex;flex-direction:column;gap:32px}
 .stack{gap:16px}
 .stack h3{margin-top:18px}
 .stack small,form small{font-weight:550;display:block}

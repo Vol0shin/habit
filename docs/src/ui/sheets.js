@@ -1,5 +1,5 @@
 import {today,weekday,days,count,times,label} from '../core/dates.js'
-import {activeDays,streak} from '../core/progress.js'
+import {overview} from '../core/progress.js'
 import {mini,icon,esc,ideas,names,sticker} from './common.js'
 
 export const sheet=(title,body,scene=0,kind='')=>`<div class="sheet ${kind}">
@@ -25,7 +25,7 @@ export function editor(h,index,selected) {
     <label>Время<input name="time" type="time" required value="${plan?.time||time}"></label></div>
     <label class="switch">Напоминать в это время<input type="checkbox" name="remind" ${(h?.remind??true)?'checked':''}></label>
     ${h?'<small>Прошлые отметки сохранятся. Если сегодня уже есть отметка, новое расписание начнётся завтра.</small>':''}
-    <button class="primary">${h?'Сохранить':'Создать привычку'}</button>
+    <button type="submit" class="primary">${h?'Сохранить':'Создать привычку'}</button>
     ${h?'<button class="subtle" type="button" data-do="archive">В архив</button>':''}
     </form>`,0,'editor')
 }
@@ -50,7 +50,7 @@ export function celebration(h,run,[title,message,fact,scene]) {
     <button class="primary" data-do="close">Я молодец!</button>`,scene,'celebrate')
 }
 export function series(habits) {
-  const run=streak(activeDays(habits),today())
+  const run=overview(habits,today()).run
   return sheet('Моя серия',`<p class="caption">${count(run.current)} подряд · Рекорд — ${count(run.best)}</p>
   <p>Одна выполненная привычка за день продлевает общую серию. У каждой привычки есть и своя серия. В ней учитываются только дни по расписанию.</p>
   <aside>Банни приготовила сюрпризы за первую отметку, за 5, 10, 15, 20 и больше выполнений подряд. На рубеже 66 дней будет особая открытка.</aside>

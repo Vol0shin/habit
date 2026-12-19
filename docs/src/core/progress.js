@@ -1,5 +1,5 @@
 import {distance,shift} from './dates.js'
-import {scheduled} from './schedule.js'
+import {scheduled,checked} from './schedule.js'
 
 // Only scheduled dates can break an individual series. An unfinished today
 // remains open until local midnight.
@@ -7,6 +7,7 @@ export function streak(dates,day,habit=null) {
   let current=0, best=0, previous=null, start=null
   function missed(a,b) {
     if(!habit) return distance(a,b)>1
+    if(distance(a,b)===1) return false
     for(let d=shift(a,1); d<b; d=shift(d,1)) if(scheduled(habit,d)) return true
     return false
   }
@@ -20,20 +21,63 @@ export function streak(dates,day,habit=null) {
   return {current,best,span:current ? distance(start,previous)+1 : 0}
 }
 
-export const activeDays = habits => [...new Set(habits.flatMap(h=>h.checks))].sort()
+// Profiles are updated immutably. Only changed habits lose their cached series.
+const personal = new WeakMap()
+const aggregate = new WeakMap()
+
+export function personalRun(h,day) {
+  const cached=personal.get(h)
+  if(cached?.day===day) return cached.value
+  const value=streak(h.checks,day,h)
+  personal.set(h,{day,value})
+  return value
+}
+
+export function overview(habits,day) {
+  const cached=aggregate.get(habits)
+  if(cached?.day===day) return cached.value
+  const hits=new Set()
+  for(const h of habits) for(const d of h.checks) if(d<=day) hits.add(d)
+  const all=Array.from(hits).sort()
+  const value={hits,all,run:streak(all,day)}
+  aggregate.set(habits,{day,value})
+  return value
+}
+
+export const activeDays = habits => overview(habits,'9999-12-31').all
+
+const percent = (done,total) => total ? Math.round(done/total*100) : 0
+
+// A single pass produces the chart, summary and per-habit rows.
+export function reportFor(habits,dates,end) {
+  const rows=new Map()
+  const bars=dates.map(()=>({planned:0,done:0}))
+  let planned=0,done=0
+  for(const h of habits) {
+    const row={done:0,planned:0}
+    rows.set(h,row)
+    for(let i=0;i<dates.length && dates[i]<=end;i++) {
+      const d=dates[i]
+      if(!scheduled(h,d)) continue
+      bars[i].planned++
+      row.planned++
+      if(checked(h,d)) { bars[i].done++; row.done++ }
+    }
+    planned+=row.planned
+    done+=row.done
+  }
+  let active=0
+  for(const bar of bars) {
+    if(bar.done) active++
+    bar.percent=percent(bar.done,bar.planned)
+  }
+  return {bars,rows,summary:{planned,done,active,percent:percent(done,planned)}}
+}
 
 export function totals(habits,from,to) {
-  let done=0,planned=0,active=0
-  const sets=habits.map(h=>new Set(h.checks))
-  for(let date=from;date<=to;date=shift(date,1)) {
-    let hit=false
-    habits.forEach((h,i)=>{
-      if(scheduled(h,date)) planned++
-      if(sets[i].has(date)) { done++; hit=true }
-    })
-    if(hit) active++
-  }
-  return {done,planned,active,percent:planned ? Math.round(done/planned*100) : 0}
+  const dates=[]
+  for(let d=from;d<=to;d=shift(d,1)) dates.push(d)
+  return reportFor(habits,dates,to).summary
 }
 
 const stages=new Map([

@@ -1,10 +1,16 @@
 const prefix='bunny-'+self.registration.scope+'-'
-const cacheName=prefix+'v1'
+const cacheName=prefix+'v2'
 const files=['./','./index.html','./manifest.webmanifest','./styles/main.css','./styles/sheets.css',
   ...['hero.webp','icons.webp','rewards.webp','manrope.ttf','bunny.svg','icon-192.png','icon-512.png'].map(f=>'./assets/'+f),
   ...['app','core/dates','core/schedule','core/progress','data/store','data/backup','data/reminders',
-    'ui/home','ui/sheets','ui/stats','ui/common'].map(f=>'./src/'+f+'.js')]
-self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files))))
+    'ui/render','ui/home','ui/sheets','ui/stats','ui/common'].map(f=>'./src/'+f+'.js')]
+// Fetch the entire release before replacing the active worker. A previous Pages
+// response may still be fresh in the browser's HTTP cache.
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(cacheName)
+  await cache.addAll(files.map(path=>new Request(path,{cache:'reload'})))
+  await self.skipWaiting()
+})()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const name of await caches.keys()) if(name.startsWith(prefix) && name!==cacheName) await caches.delete(name)
   await self.clients.claim()

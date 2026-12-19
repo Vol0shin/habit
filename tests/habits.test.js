@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {shift,week,clock,count,distance} from '../docs/src/core/dates.js'
 import {agenda,scheduled,nextDate,reschedule,planAt,timing} from '../docs/src/core/schedule.js'
-import {activeDays,streak,reward,totals} from '../docs/src/core/progress.js'
+import {activeDays,streak,reward,totals,personalRun,overview,reportFor} from '../docs/src/core/progress.js'
 import {parseBackup,serialize} from '../docs/src/data/backup.js'
 
 const base='2024-01-01'
@@ -86,4 +86,27 @@ test('invalid backups, duplicate IDs and impossible checks are rejected',()=>{
     assert.throws(()=>parseBackup(serialize(data)))
   }
   assert.throws(()=>parseBackup('{"app":"bunny","version":2,"habits":[]}'))
+})
+
+test('only replaced habits invalidate their cached series, midnight recalculates both',()=>{
+  const a=habit({},series(3))
+  const b={...a,checks:series(4)}
+  const first=personalRun(a,at(3))
+  assert.equal(first,personalRun(a,at(3)))
+  assert.equal(first.current,3)
+  assert.equal(personalRun(b,at(3)).current,4)
+  assert.equal(personalRun(a,at(4)).current,0)
+  const list=[a,b]
+  assert.equal(overview(list,at(3)).run.current,4)
+  assert.equal(overview(list,at(5)).run.current,0)
+})
+
+test('chart and totals use the same cutoff with mixed schedules',()=>{
+  const h=habit({},[base,at(2)])
+  const w={...habit({kind:'weekly',days:[0,3]},[base]),id:'sample-002'}
+  const {summary,rows,bars}=reportFor([h,w],series(7),at(2))
+  assert.deepEqual(summary,{planned:4,done:3,active:2,percent:75})
+  assert.deepEqual(rows.get(w),{planned:1,done:1})
+  assert.equal(bars[0].done,2)
+  assert.equal(bars[3].planned,0)
 })

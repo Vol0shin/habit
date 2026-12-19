@@ -23,7 +23,7 @@ export async function connect() {
         } catch(e) { reason=e; tx.abort() }
       }
       tx.oncomplete=()=>resolve(result)
-      tx.onabort=()=>reject(reason || tx.error)
+      tx.onabort=()=>reject(reason || tx.error || new DOMException('Запись отменена','AbortError'))
     })
   }
   return {

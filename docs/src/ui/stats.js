@@ -1,16 +1,16 @@
 import {today,week,days,label,shift,monthEnd,count,times} from '../core/dates.js'
-import {streak,activeDays,totals} from '../core/progress.js'
+import {personalRun,overview,reportFor} from '../core/progress.js'
 import {esc,mini,sticker,icon} from './common.js'
 
 export function stats(habits,period,cursor) {
-  const day=today(), all=activeDays(habits), run=streak(all,day)
+  const day=today(), {all,run}=overview(habits,day)
   const monthly=period==='month'
   const first=monthly ? cursor.slice(0,8)+'01' : week(cursor)[0]
   const dates=monthly ? Array.from({length:monthEnd(first)},(_,i)=>shift(first,i)) : week(cursor)
   const last=dates.at(-1), end=last>day?day:last
-  const report=totals(habits,first,end)
+  const {summary:report,bars:columns,rows}=reportFor(habits,dates,end)
   const bars=dates.map((d,i)=>{
-    const {planned,done,percent}=totals(habits,d,d)
+    const {planned,done,percent}=columns[i]
     return `<button data-date="${d}" data-do="day" aria-label="${label(d)}, выполнено ${done} из ${planned}" class="${d===day?'now':''}">
       <span class="column"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <rect x="0" width="100" y="${100-percent}" height="${percent}" fill="currentColor"/>
@@ -34,7 +34,7 @@ export function stats(habits,period,cursor) {
     </section>
     <h2 class="later">По привычкам</h2>
     ${habits.map(h=>{
-      const s=streak(h.checks,day,h), rec=totals([h],first,end)
+      const s=personalRun(h,day), rec=rows.get(h)
       if(h.archive && !rec.planned) return ''
       return `<button class="card glass reveal" data-do="edit" data-id="${h.id}">
         <span class="tile t${h.icon}">${sticker(h.icon)}</span>
