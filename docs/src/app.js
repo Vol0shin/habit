@@ -5,7 +5,8 @@ import {connect} from './data/store.js'
 import {parseBackup,download} from './data/backup.js'
 import {enable,notify} from './data/reminders.js'
 import {render,updateCheck,updateTimes} from './ui/render.js'
-import {editor,readForm,celebration,series,settings,sheet} from './ui/sheets.js'
+import {browseHistory} from './ui/series.js'
+import {toggleIcons,editor,readForm,celebration,series,settings,sheet} from './ui/sheets.js'
 import {esc} from './ui/common.js'
 
 const $=s=>document.querySelector(s)
@@ -158,7 +159,16 @@ async function action(button) {
     }
     case 'new': case 'idea': return show(editor(null,index,date<day?day:date))
     case 'edit': return show(h.archive?settings(profile):editor(h))
+    case 'icons': return toggleIcons(button)
     case 'series': return show(series(profile.habits))
+    case 'series-back': case 'series-forward': case 'series-day':
+      return browseHistory(button,profile.habits)
+    case 'series-home':
+      closeSheet()
+      screen='home'
+      date=day
+      window.scrollTo(0,0)
+      break
     case 'settings': return show(settings(profile))
     case 'close': return closeSheet()
     case 'archive':

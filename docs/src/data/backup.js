@@ -1,3 +1,4 @@
+import {icons} from '../core/icons.js'
 import {shift,today} from '../core/dates.js'
 import {scheduled} from '../core/schedule.js'
 
@@ -35,7 +36,7 @@ export function parseBackup(raw) {
     ensure(typeof id==='string' && /^[a-z0-9-]{8,64}$/i.test(id) && !ids.has(id))
     ids.add(id)
     ensure(typeof name==='string' && name.trim() && name.length<=80)
-    ensure(typeof description==='string' && description.length<=500 && inRange(icon,0,15))
+    ensure(typeof description==='string' && description.length<=500 && inRange(icon,0,icons.length-1))
     ensure(typeof remind==='boolean' && (archive===null || date(archive)))
     ensure(Array.isArray(item.plans) && item.plans.length && item.plans.length<=36525)
     const plans=item.plans.map(validatePlan)

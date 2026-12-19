@@ -1,10 +1,25 @@
 import {today,weekday,days,count,times,label} from '../core/dates.js'
-import {overview} from '../core/progress.js'
-import {mini,icon,esc,ideas,names,sticker} from './common.js'
+import {seriesContent} from './series.js'
+import {icons,visibleIcons} from '../core/icons.js'
+import {mini,icon,esc,ideas,sticker} from './common.js'
 
 export const sheet=(title,body,scene=0,kind='')=>`<div class="sheet ${kind}">
   <div class="art scene${scene}">${mini('close','close','Закрыть')}</div>
   <div class="content"><h2 id="modal-title">${title}</h2>${body}</div></div>`
+
+function iconChoices(selected,expanded) {
+  return visibleIcons(selected,expanded).map(i=>`<label class="tile t${i}" title="${icons[i]}">
+    <input type="radio" name="icon" aria-label="${icons[i]}" value="${i}" ${i===selected?'checked':''}>${sticker(i)}</label>`).join('')
+}
+
+export function toggleIcons(button) {
+  const box=button.closest('fieldset').querySelector('.choices')
+  const selected=Number(box.querySelector(':checked').value)
+  const expand=button.getAttribute('aria-expanded')!=='true'
+  button.setAttribute('aria-expanded',String(expand))
+  button.querySelector('span').textContent=expand?'Свернуть':'Ещё '+(icons.length-6)
+  box.innerHTML=iconChoices(selected,expand)
+}
 
 export function editor(h,index,selected) {
   const [name,pic,time]=ideas[index]||['',4,'09:00']
@@ -14,8 +29,10 @@ export function editor(h,index,selected) {
   return sheet(h?'Моя привычка':'Новая привычка',`
     <form id="habit" data-id="${h?.id||''}">
     <label>Название<input name="name" required maxlength="80" placeholder="Например, читать перед сном" value="${esc(h?.name??name)}"></label>
-    <fieldset><legend>Значок</legend><div class="choices">${names.map((n,i)=>`<label class="tile t${i}" title="${n}">
-      <input type="radio" name="icon" aria-label="${n}" value="${i}" ${i===(h?.icon??pic)?'checked':''}>${sticker(i)}</label>`).join('')}</div></fieldset>
+    <fieldset class="picker"><legend>Значок</legend>
+      <button type="button" class="more-icons" data-do="icons" aria-expanded="false" aria-controls="habit-icons"><span>Ещё ${icons.length-6}</span>${icon('down')}</button>
+      <div class="choices" id="habit-icons">${iconChoices(h?.icon??pic,false)}</div>
+    </fieldset>
     <label>Описание <small>Необязательно</small><textarea name="description" rows="2" maxlength="500" placeholder="Что хочется сделать?">${esc(h?.description??'')}</textarea></label>
     <label>Повторять<select name="kind">${[['daily','Каждый день'],['weekly','По дням недели'],['interval','Раз в несколько дней'],['monthly','Раз в месяц']].map(([key,title])=>`<option value="${key}" ${freq===key?'selected':''}>${title}</option>`).join('')}</select></label>
     <fieldset data-option="weekly"><legend>Дни недели</legend><div class="dow">${days.map((n,i)=>`<label><input type="checkbox" name="days" value="${i}" ${(plan?.days||[weekday(from)]).includes(i)?'checked':''}>${n}</label>`).join('')}</div></fieldset>
@@ -50,11 +67,8 @@ export function celebration(h,run,[title,message,fact,scene]) {
     <button class="primary" data-do="close">Я молодец!</button>`,scene,'celebrate')
 }
 export function series(habits) {
-  const run=overview(habits,today()).run
-  return sheet('Моя серия',`<p class="caption">${count(run.current)} подряд · Рекорд — ${count(run.best)}</p>
-  <p>Одна выполненная привычка за день продлевает общую серию. У каждой привычки есть и своя серия. В ней учитываются только дни по расписанию.</p>
-  <aside>Банни приготовила сюрпризы за первую отметку, за 5, 10, 15, 20 и больше выполнений подряд. На рубеже 66 дней будет особая открытка.</aside>
-  <button class="primary" data-do="close">Понятно</button>`,1)
+  const {title,body}=seriesContent(habits)
+  return sheet(title,body,4,'streak-sheet')
 }
 export function settings(profile) {
   const archived=profile.habits.filter(h=>h.archive)

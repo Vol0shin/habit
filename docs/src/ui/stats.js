@@ -22,7 +22,9 @@ export function stats(habits,period,cursor) {
     <button data-do="week" aria-pressed="${!monthly}">Неделя</button>
     <button data-do="month" aria-pressed="${monthly}">Месяц</button></div></div>
     <div class="metrics">
-      <div class="glass">${sticker(15)}<strong>${count(run.current)}</strong>Текущая серия</div>
+      <button type="button" class="glass series-button" data-do="series" aria-haspopup="dialog">
+        ${sticker(15)}${icon('right')}<strong>${count(run.current)}</strong><span>Текущая серия</span>
+      </button>
       <div class="glass">${sticker(11)}<strong>${count(run.best)}</strong>Лучшая серия</div>
       <div class="glass">${sticker(4)}<strong>${count(all.length)}</strong>Всего с отметками</div>
     </div>

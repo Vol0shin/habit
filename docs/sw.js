@@ -1,9 +1,9 @@
 const prefix='bunny-'+self.registration.scope+'-'
-const cacheName=prefix+'v2'
+const cacheName=prefix+'v3'
 const files=['./','./index.html','./manifest.webmanifest','./styles/main.css','./styles/sheets.css',
-  ...['hero.webp','icons.webp','rewards.webp','manrope.ttf','bunny.svg','icon-192.png','icon-512.png'].map(f=>'./assets/'+f),
-  ...['app','core/dates','core/schedule','core/progress','data/store','data/backup','data/reminders',
-    'ui/render','ui/home','ui/sheets','ui/stats','ui/common'].map(f=>'./src/'+f+'.js')]
+  ...['hero.webp','icons.webp','health.webp','hobbies.webp','flame.webp','rewards.webp','manrope.ttf','bunny.svg','icon-192.png','icon-512.png'].map(f=>'./assets/'+f),
+  ...['app','core/dates','core/icons','core/encouragement','core/schedule','core/progress','data/store','data/backup','data/reminders',
+    'ui/series','ui/render','ui/home','ui/sheets','ui/stats','ui/common'].map(f=>'./src/'+f+'.js')]
 // Fetch the entire release before replacing the active worker. A previous Pages
 // response may still be fresh in the browser's HTTP cache.
 self.addEventListener('install',event=>event.waitUntil((async()=>{
