@@ -1,0 +1,7 @@
+{
+  "name": "bunny-habits",
+  "type": "module",
+  "private": true,
+  "scripts": { "test": "node --test", "start": "node tools/serve.js" },
+  "engines": { "node": ">=20" }
+}
